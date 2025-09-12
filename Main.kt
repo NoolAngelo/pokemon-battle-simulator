@@ -13,8 +13,15 @@ var activePokemon: Pokemon? = null
 // Enemy data
 var enemyPokemon: Pokemon? = null
 
-// Battle system instance
-val battleSystem = BattleSystem()
+// Randomness (seedable for tests) and battle system instance
+val rng: Random = Random
+val battleSystem = BattleSystem(rng)
+
+// Actions chosen for a turn, resolved by priority then speed
+sealed class BattleAction {
+    data class UseMove(val user: Pokemon, val target: Pokemon, val move: Move) : BattleAction()
+    data class UsePotion(val user: Pokemon) : BattleAction()
+}
 
 fun main() {
     initializeGame()
@@ -147,9 +154,10 @@ fun battleArena() {
         return
     }
     
-    val battleResult = startBattle(activePokemon!!, enemy)        if (battleResult) {
-            val expGained = Random.nextInt(20, 50)
-            val coinsGained = Random.nextInt(15, 35)
+    val battleResult = startBattle(activePokemon!!, enemy)
+        if (battleResult) {
+            val expGained = rng.nextInt(20, 50)
+            val coinsGained = rng.nextInt(15, 35)
             
             playerExp += expGained
             playerCoins += coinsGained
@@ -170,7 +178,7 @@ fun battleArena() {
             currentBattleStage++
             
             // Chance for rare Pokemon encounter
-            if (Random.nextInt(100) < 12) {
+            if (rng.nextInt(100) < GameBalance.POST_VICTORY_RARE_CHANCE) {
                 val rarePokemon = generateRarePokemon()
                 println("✨ A rare ${rarePokemon.name} wants to join your team!")
                 playerPokemon.add(rarePokemon)
@@ -186,137 +194,163 @@ fun battleArena() {
 }
 
 fun startBattle(playerPoke: Pokemon, enemyPoke: Pokemon): Boolean {
-    var playerTurn = true
     var turnCount = 0
-    
+
     println("\n🏟️ BATTLE START!")
     println("${playerPoke.name} vs ${enemyPoke.name}")
-    
+
     while (!playerPoke.isFainted() && !enemyPoke.isFainted()) {
         turnCount++
         println("\n" + "─".repeat(60))
         println("Turn $turnCount")
         println("🔥 ${playerPoke.name} (${playerPoke.currentHp}/${playerPoke.maxHp} HP)")
-        if (playerPoke.statusCondition != null) {
-            println("   Status: ${playerPoke.statusCondition!!.displayName}")
-        }
+        playerPoke.statusCondition?.let { println("   Status: ${it.displayName}") }
         println("🏴‍☠️ ${enemyPoke.name} (${enemyPoke.currentHp}/${enemyPoke.maxHp} HP)")
-        if (enemyPoke.statusCondition != null) {
-            println("   Status: ${enemyPoke.statusCondition!!.displayName}")
-        }
+        enemyPoke.statusCondition?.let { println("   Status: ${it.displayName}") }
         println("─".repeat(60))
-        
-        // Determine turn order based on speed (simplified)
+
+        // Choose actions (do not execute yet)
+        val playerAction = choosePlayerAction(playerPoke, enemyPoke)
+        val enemyAction = chooseEnemyAction(enemyPoke, playerPoke)
+
+        // Determine order: first by action priority, then by effective speed, then coin flip
+        val ITEM_PRIORITY = 6 // Items act before most moves (assumption)
+        fun actionPriority(a: BattleAction): Int = when (a) {
+            is BattleAction.UseMove -> a.move.priority
+            is BattleAction.UsePotion -> ITEM_PRIORITY
+        }
+
+        val playerActionPriority = actionPriority(playerAction)
+        val enemyActionPriority = actionPriority(enemyAction)
+
         val playerSpeed = playerPoke.speed * (playerPoke.statusCondition?.getSpeedMultiplier() ?: 1.0)
         val enemySpeed = enemyPoke.speed * (enemyPoke.statusCondition?.getSpeedMultiplier() ?: 1.0)
-        
-        val playerGoesFirst = playerSpeed >= enemySpeed
-        
-        if (playerGoesFirst) {
-            if (!playerPoke.isFainted()) playerAttackTurn(playerPoke, enemyPoke)
-            if (!enemyPoke.isFainted() && !playerPoke.isFainted()) enemyAttackTurn(enemyPoke, playerPoke)
-        } else {
-            if (!enemyPoke.isFainted()) enemyAttackTurn(enemyPoke, playerPoke)
-            if (!playerPoke.isFainted() && !enemyPoke.isFainted()) playerAttackTurn(playerPoke, enemyPoke)
+
+        val actionsInOrder: List<BattleAction> = when {
+            playerActionPriority > enemyActionPriority -> listOf(playerAction, enemyAction)
+            enemyActionPriority > playerActionPriority -> listOf(enemyAction, playerAction)
+            playerSpeed > enemySpeed -> listOf(playerAction, enemyAction)
+            enemySpeed > playerSpeed -> listOf(enemyAction, playerAction)
+            else -> if (rng.nextBoolean()) listOf(playerAction, enemyAction) else listOf(enemyAction, playerAction)
         }
-        
+
+        // Execute actions in order, skipping second if battle ends
+        for (action in actionsInOrder) {
+            if (playerPoke.isFainted() || enemyPoke.isFainted()) break
+            val msg = resolveAction(action)
+            if (msg.isNotEmpty()) println(msg)
+        }
+
         // Apply end-of-turn effects
         if (!playerPoke.isFainted()) {
             val playerEffects = battleSystem.applyEndOfTurnEffects(playerPoke)
             if (playerEffects.isNotEmpty()) println(playerEffects)
         }
-        
+
         if (!enemyPoke.isFainted()) {
             val enemyEffects = battleSystem.applyEndOfTurnEffects(enemyPoke)
             if (enemyEffects.isNotEmpty()) println(enemyEffects)
         }
-        
+
         // Small delay for better experience
         Thread.sleep(1500)
     }
-    
+
     return !playerPoke.isFainted()
 }
 
-fun playerAttackTurn(attacker: Pokemon, defender: Pokemon) {
+private fun choosePlayerAction(attacker: Pokemon, defender: Pokemon): BattleAction {
     println("\n${attacker.name}'s turn!")
-    println("Choose your move:")
-    
-    attacker.moves.forEachIndexed { index, move ->
-        val ppText = if (move.currentPp > 0) "${move.currentPp}/${move.maxPp} PP" else "No PP!"
-        val typeIcon = getTypeIcon(move.type)
-        val categoryText = when (move.category) {
-            MoveCategory.PHYSICAL -> "⚔️"
-            MoveCategory.SPECIAL -> "✨"
-            MoveCategory.STATUS -> "🔮"
+    println("You:   ${attacker.name} ${hpBar(attacker.currentHp, attacker.maxHp)} ${attacker.currentHp}/${attacker.maxHp}")
+    println("Foe:   ${defender.name} ${hpBar(defender.currentHp, defender.maxHp)} ${defender.currentHp}/${defender.maxHp}")
+
+    while (true) {
+        println("Choose your move:")
+        attacker.moves.forEachIndexed { index, move ->
+            val ppText = if (move.currentPp > 0) "${move.currentPp}/${move.maxPp} PP" else "No PP!"
+            val typeIcon = getTypeIcon(move.type)
+            val categoryText = when (move.category) {
+                MoveCategory.PHYSICAL -> "⚔️"
+                MoveCategory.SPECIAL -> "✨"
+                MoveCategory.STATUS -> "🔮"
+            }
+            val pr = if (move.priority != 0) " prio ${move.priority}" else ""
+            println("${index + 1}. $typeIcon $categoryText ${move.name} (${move.power} power, $ppText$pr)")
+            println("   ${move.description}")
         }
-        println("${index + 1}. $typeIcon $categoryText ${move.name} (${move.power} power, $ppText)")
-        println("   ${move.description}")
-    }
-    println("5. 🧪 Use Potion (Restore 50 HP - 10 coins)")
-    println("6. 📖 View Move Details")
-    
-    print("Select action (1-6): ")
-    val choice = readLine()?.toIntOrNull() ?: 1
-    
-    when (choice) {
-        in 1..4 -> {
-            val move = attacker.moves.getOrNull(choice - 1)
-            if (move != null) {
-                if (move.currentPp > 0) {
-                    val result = battleSystem.executeMove(attacker, defender, move)
-                    println(result.message)
-                } else {
-                    println("❌ ${move.name} has no PP left!")
-                    playerAttackTurn(attacker, defender) // Retry turn
+        println("5. 🧪 Use Potion (Restore ${GameBalance.POTION_HEAL} HP - ${GameBalance.POTION_COST} coins)")
+        println("6. 📖 View Move Details")
+        print("Select action (1-6): ")
+        val choice = readLine()?.toIntOrNull()
+
+        when (choice) {
+            in 1..4 -> {
+                val move = attacker.moves.getOrNull((choice ?: 0) - 1)
+                if (move == null) {
+                    println("❌ Invalid move!")
+                    continue
                 }
-            } else {
-                println("❌ Invalid move!")
-                playerAttackTurn(attacker, defender) // Retry turn
+                if (move.currentPp <= 0) {
+                    println("❌ ${move.name} has no PP left!")
+                    continue
+                }
+                return BattleAction.UseMove(attacker, defender, move)
             }
-        }
-        5 -> {
-            if (playerCoins >= 10) {
-                playerCoins -= 10
-                attacker.heal(50)
-                println("🧪 Used Potion! ${attacker.name} restored 50 HP! (-10 coins)")
-                println("${attacker.name} now has ${attacker.currentHp}/${attacker.maxHp} HP")
-            } else {
-                println("❌ Not enough coins for potion!")
-                playerAttackTurn(attacker, defender) // Retry turn
+            5 -> {
+                if (playerCoins >= GameBalance.POTION_COST) {
+                    return BattleAction.UsePotion(attacker)
+                } else {
+                    println("❌ Not enough coins for potion!")
+                    continue
+                }
             }
-        }
-        6 -> {
-            showMoveDetails(attacker)
-            playerAttackTurn(attacker, defender) // Show details then retry turn
-        }
-        else -> {
-            println("❌ Invalid choice!")
-            playerAttackTurn(attacker, defender) // Retry turn
+            6 -> {
+                showMoveDetails(attacker)
+                continue
+            }
+            else -> {
+                println("❌ Invalid choice!")
+                continue
+            }
         }
     }
 }
 
-fun enemyAttackTurn(attacker: Pokemon, defender: Pokemon) {
-    println("\n${attacker.name}'s turn!")
-    
+private fun chooseEnemyAction(attacker: Pokemon, defender: Pokemon): BattleAction {
     // AI move selection - prefer moves with PP and higher power
     val availableMoves = attacker.moves.filter { it.currentPp > 0 }
-    if (availableMoves.isEmpty()) {
-        println("${attacker.name} has no moves left!")
-        return
-    }
-    
-    // Simple AI: choose highest power move with a bit of randomness
-    val move = if (Random.nextInt(100) < 70) {
-        availableMoves.maxByOrNull { it.power } ?: availableMoves.random()
+    val move = if (availableMoves.isEmpty()) {
+        // Struggle-like behavior: choose first move if none have PP (won't execute anyway)
+        attacker.moves.firstOrNull() ?: return BattleAction.UseMove(attacker, defender, MoveDatabase.getMove("tackle")!!)
+    } else if (rng.nextInt(100) < 70) {
+        availableMoves.maxByOrNull { it.power } ?: availableMoves.random(rng)
     } else {
-        availableMoves.random()
+        availableMoves.random(rng)
     }
-    
-    val result = battleSystem.executeMove(attacker, defender, move)
-    println(result.message)
+    return BattleAction.UseMove(attacker, defender, move)
 }
+
+private fun resolveAction(action: BattleAction): String {
+    return when (action) {
+        is BattleAction.UseMove -> {
+            val result = battleSystem.executeMove(action.user, action.target, action.move)
+            result.message
+        }
+        is BattleAction.UsePotion -> {
+            // Deduct coins and heal
+            if (playerCoins >= GameBalance.POTION_COST) {
+                playerCoins -= GameBalance.POTION_COST
+                action.user.heal(GameBalance.POTION_HEAL)
+                "🧪 Used Potion! ${action.user.name} restored ${GameBalance.POTION_HEAL} HP! (-${GameBalance.POTION_COST} coins)\n" +
+                "${action.user.name} now has ${action.user.currentHp}/${action.user.maxHp} HP"
+            } else {
+                ""
+            }
+        }
+    }
+}
+
+// playerAttackTurn and enemyAttackTurn replaced by action selection/resolution
 
 fun showMoveDetails(pokemon: Pokemon) {
     println("\n📖 MOVE DETAILS for ${pokemon.name}")
@@ -379,18 +413,16 @@ fun generateRandomEnemy(): Pokemon {
         else -> commonPokemon + uncommonPokemon + rarePokemon
     }
     
-    val chosenId = pokemonPool.random()
-    val enemyLevel = maxOf(1, playerLevel + Random.nextInt(-2, 3) + (currentBattleStage / 5))
+    val chosenId = pokemonPool.random(rng)
+    val enemyLevel = maxOf(1, playerLevel + rng.nextInt(-2, 3) + (currentBattleStage / 5))
     
     val enemy = PokemonDatabase.createPokemon(chosenId, enemyLevel)
     
     if (enemy != null) {
-        // Scale stats based on stage difficulty
-        val stageMultiplier = 1.0 + (currentBattleStage * 0.05)
-        // Note: Pokemon stats are now calculated automatically based on level
+    // Note: Pokemon stats are calculated automatically based on level
         
         // Small chance for shiny enemy
-        if (Random.nextInt(100) < 5) {
+        if (rng.nextInt(100) < GameBalance.ENEMY_SHINY_CHANCE) {
             enemy.isShiny = true
         }
         
@@ -416,7 +448,15 @@ fun createFallbackPokemon(level: Int): Pokemon {
         baseSpecialDefense = 50,
         baseSpeed = 50,
         moves = mutableListOf(
-            MoveDatabase.getMove("tackle") ?: Move("Tackle", "normal", MoveCategory.PHYSICAL, 40, 100, 35, "A basic attack")
+            MoveDatabase.getMove("tackle") ?: Move(
+                name = "Tackle",
+                type = "normal",
+                category = MoveCategory.PHYSICAL,
+                power = 40,
+                accuracy = 100,
+                pp = 35,
+                description = "A basic attack"
+            )
         )
     ).apply {
         currentHp = maxHp
@@ -428,20 +468,26 @@ fun generateRarePokemon(): Pokemon {
     val rareIds = listOf(130, 143, 6, 9, 3, 26) // Gyarados, Snorlax, Charizard, Blastoise, Venusaur, Raichu
     
     val allRare = legendaryIds + rareIds
-    val chosenId = allRare.random()
-    val rareLevel = playerLevel + Random.nextInt(0, 5)
+    val chosenId = allRare.random(rng)
+    val rareLevel = playerLevel + rng.nextInt(0, 5)
     
     val rare = PokemonDatabase.createPokemon(chosenId, rareLevel)
     
     if (rare != null) {
         // High chance for shiny on rare Pokemon
-        if (Random.nextInt(100) < 25) {
+        if (rng.nextInt(100) < GameBalance.RARE_SHINY_CHANCE) {
             rare.isShiny = true
         }
         return rare
     } else {
         return createFallbackPokemon(rareLevel)
     }
+}
+
+fun hpBar(current: Int, max: Int, width: Int = 12): String {
+    val pct = if (max > 0) current.toDouble() / max else 0.0
+    val filled = (pct * width).toInt().coerceIn(0, width)
+    return "[" + "#".repeat(filled) + "-".repeat(width - filled) + "]"
 }
 
 fun showPokemonCollection() {
@@ -471,7 +517,7 @@ fun showPokemonCollection() {
     
     println("Options:")
     println("1-${playerPokemon.size}. Select active Pokemon")
-    println("${playerPokemon.size + 1}. Heal all Pokemon (100 coins)")
+    println("${playerPokemon.size + 1}. Heal all Pokemon (${GameBalance.HEAL_ALL_COST} coins)")
     println("${playerPokemon.size + 2}. View Pokemon details")
     println("0. Back to main menu")
     
@@ -484,12 +530,12 @@ fun showPokemonCollection() {
             println("✅ ${activePokemon?.name} is now your active Pokemon!")
         }
         choice == playerPokemon.size + 1 -> {
-            if (playerCoins >= 100) {
-                playerCoins -= 100
+            if (playerCoins >= GameBalance.HEAL_ALL_COST) {
+                playerCoins -= GameBalance.HEAL_ALL_COST
                 playerPokemon.forEach { it.fullHeal() }
-                println("💚 All Pokemon fully healed! (-100 coins)")
+                println("💚 All Pokemon fully healed! (-${GameBalance.HEAL_ALL_COST} coins)")
             } else {
-                println("❌ Not enough coins! Need 100 coins.")
+                println("❌ Not enough coins! Need ${GameBalance.HEAL_ALL_COST} coins.")
             }
         }
         choice == playerPokemon.size + 2 -> {
@@ -576,10 +622,10 @@ fun gachaShop() {
     println("═".repeat(40))
     println("🪙 Your Coins: $playerCoins")
     println()
-    println("1. 📦 Basic Pack (50 coins) - Common Pokemon")
-    println("2. 💎 Premium Pack (150 coins) - Rare Pokemon chance!")
-    println("3. 🌟 Ultra Pack (300 coins) - Legendary chance!")
-    println("4. 🏪 Move Tutor (200 coins) - Teach new moves!")
+    println("1. 📦 Basic Pack (${GameBalance.PACK_BASIC_COST} coins) - Common Pokemon")
+    println("2. 💎 Premium Pack (${GameBalance.PACK_PREMIUM_COST} coins) - Rare Pokemon chance!")
+    println("3. 🌟 Ultra Pack (${GameBalance.PACK_ULTRA_COST} coins) - Legendary chance!")
+    println("4. 🏪 Move Tutor (${GameBalance.MOVE_TUTOR_COST} coins) - Teach new moves!")
     println("5. 🔙 Back to menu")
     
     print("Choose option (1-5): ")
@@ -587,34 +633,34 @@ fun gachaShop() {
     
     when (choice) {
         1 -> {
-            if (playerCoins >= 50) {
-                playerCoins -= 50
+            if (playerCoins >= GameBalance.PACK_BASIC_COST) {
+                playerCoins -= GameBalance.PACK_BASIC_COST
                 openBasicPack()
             } else {
                 println("❌ Not enough coins!")
             }
         }
         2 -> {
-            if (playerCoins >= 150) {
-                playerCoins -= 150
+            if (playerCoins >= GameBalance.PACK_PREMIUM_COST) {
+                playerCoins -= GameBalance.PACK_PREMIUM_COST
                 openPremiumPack()
             } else {
                 println("❌ Not enough coins!")
             }
         }
         3 -> {
-            if (playerCoins >= 300) {
-                playerCoins -= 300
+            if (playerCoins >= GameBalance.PACK_ULTRA_COST) {
+                playerCoins -= GameBalance.PACK_ULTRA_COST
                 openUltraPack()
             } else {
                 println("❌ Not enough coins!")
             }
         }
         4 -> {
-            if (playerCoins >= 200) {
+            if (playerCoins >= GameBalance.MOVE_TUTOR_COST) {
                 moveTutor()
             } else {
-                println("❌ Not enough coins! Move tutor costs 200 coins.")
+                println("❌ Not enough coins! Move tutor costs ${GameBalance.MOVE_TUTOR_COST} coins.")
             }
         }
         5 -> return
@@ -652,7 +698,7 @@ fun moveTutor() {
         move.type == pokemon.secondaryType ||
         move.type == "normal" ||
         move.name.lowercase() in listOf("rest", "protect", "substitute", "toxic")
-    }.shuffled().take(8)
+    }.shuffled(rng).take(8)
     
     println("\nAvailable moves for ${pokemon.name}:")
     availableMoves.forEachIndexed { index, move ->
@@ -677,8 +723,8 @@ fun moveTutor() {
     
     if (pokemon.moves.size < 4) {
         pokemon.learnMove(newMove)
-        playerCoins -= 200
-        println("✅ ${pokemon.name} learned ${newMove.name}! (-200 coins)")
+        playerCoins -= GameBalance.MOVE_TUTOR_COST
+        println("✅ ${pokemon.name} learned ${newMove.name}! (-${GameBalance.MOVE_TUTOR_COST} coins)")
     } else {
         println("${pokemon.name} already knows 4 moves! Choose a move to replace:")
         pokemon.moves.forEachIndexed { index, move ->
@@ -691,8 +737,8 @@ fun moveTutor() {
         if (replaceChoice in 1..pokemon.moves.size) {
             val oldMove = pokemon.moves[replaceChoice - 1]
             pokemon.replaceMove(replaceChoice - 1, newMove)
-            playerCoins -= 200
-            println("✅ ${pokemon.name} forgot ${oldMove.name} and learned ${newMove.name}! (-200 coins)")
+            playerCoins -= GameBalance.MOVE_TUTOR_COST
+            println("✅ ${pokemon.name} forgot ${oldMove.name} and learned ${newMove.name}! (-${GameBalance.MOVE_TUTOR_COST} coins)")
         } else {
             println("Cancelled.")
         }
@@ -704,8 +750,8 @@ fun openBasicPack() {
     Thread.sleep(1000)
     
     val commonIds = listOf(19, 16, 74, 129, 104) // Rattata, Pidgey, Geodude, Magikarp, Cubone
-    val pokemonId = commonIds.random()
-    val level = Random.nextInt(1, playerLevel + 1)
+    val pokemonId = commonIds.random(rng)
+    val level = rng.nextInt(1, playerLevel + 1)
     
     val pokemon = PokemonDatabase.createPokemon(pokemonId, level) ?: createFallbackPokemon(level)
     
@@ -718,19 +764,19 @@ fun openPremiumPack() {
     println("\n💎 Opening Premium Pack...")
     Thread.sleep(1500)
     
-    val pokemon = if (Random.nextInt(100) < 40) {
+    val pokemon = if (rng.nextInt(100) < GameBalance.PREMIUM_RARE_CHANCE) {
         // 40% chance for rare Pokemon
         generateRarePokemon()
     } else {
         // 60% chance for uncommon Pokemon
         val uncommonIds = listOf(25, 7, 4, 1, 105, 26) // Pikachu, Squirtle, etc.
-        val pokemonId = uncommonIds.random()
-        val level = Random.nextInt(playerLevel, playerLevel + 3)
+        val pokemonId = uncommonIds.random(rng)
+        val level = rng.nextInt(playerLevel, playerLevel + 3)
         PokemonDatabase.createPokemon(pokemonId, level) ?: createFallbackPokemon(level)
     }
     
     // 15% chance for shiny
-    if (Random.nextInt(100) < 15) {
+    if (rng.nextInt(100) < GameBalance.PACK_PREMIUM_SHINY_CHANCE) {
         pokemon.isShiny = true
     }
     
@@ -743,19 +789,19 @@ fun openUltraPack() {
     println("\n🌟 Opening Ultra Pack...")
     Thread.sleep(2000)
     
-    val pokemon = if (Random.nextInt(100) < 80) {
+    val pokemon = if (rng.nextInt(100) < GameBalance.ULTRA_RARE_CHANCE) {
         // 80% chance for rare/legendary Pokemon
         generateRarePokemon()
     } else {
         // 20% chance for premium uncommon
         val premiumIds = listOf(6, 9, 3, 26, 130) // Evolved starters, Raichu, Gyarados
-        val pokemonId = premiumIds.random()
-        val level = Random.nextInt(playerLevel + 1, playerLevel + 5)
+        val pokemonId = premiumIds.random(rng)
+        val level = rng.nextInt(playerLevel + 1, playerLevel + 5)
         PokemonDatabase.createPokemon(pokemonId, level) ?: createFallbackPokemon(level)
     }
     
     // 30% chance for shiny
-    if (Random.nextInt(100) < 30) {
+    if (rng.nextInt(100) < GameBalance.PACK_ULTRA_SHINY_CHANCE) {
         pokemon.isShiny = true
     }
     

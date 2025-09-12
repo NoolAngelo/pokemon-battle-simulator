@@ -1,70 +1,96 @@
-# 🎮 Pokemon Battle Simulator
+# Pokemon Battle Simulator
 
-A comprehensive turn-based Pokemon battle game featuring authentic Pokemon mechanics from all 9 generations (Gen 1-9). Experience the classic GBA Pokemon feel with modern battle system enhancements.
+A console-based, turn-based battle simulator written in Kotlin. It implements Pokemon-inspired battle mechanics (types, status, stat stages, STAB, critical hits), a collection/progression loop, and a shop with pack openings and a move tutor.
 
-## 🌟 Key Features
+## Features
 
-### Comprehensive Pokemon Database
+- Battle mechanics
+	- 18-type effectiveness chart with resistances, immunities, and STAB
+	- Damage calculation with level, attack/defense, critical hits, and randomness
+	- Status conditions: Burn, Freeze, Paralyze, Poison, Badly Poisoned, Sleep, Confusion
+	- Stat stage changes: Attack, Defense, Sp. Atk, Sp. Def, Speed, Accuracy, Evasion
+	- End-of-turn effects for burn and poison
+	- Turn order: action priority (move.priority or item) → effective speed → tiebreaker
+- Pokemon data
+	- Many species across Generations 1–9 (curated subset), including several legendaries
+	- Base stats and types per species; level-based stat calculation
+	- Shiny variants
+- Moves and PP
+	- 80+ moves covering Physical, Special, and Status categories
+	- Effects such as burn, freeze, paralysis, confusion, flinch, heals, drains, and stat changes
+- Progression and collection
+	- Coins from battles, player level, and stage progression
+	- Shop with three pack tiers (Basic, Premium, Ultra)
+	- Move Tutor (teach additional moves; costs coins)
+- Starters
+	- Choose between fire-, rock-, or water-oriented starters
 
-- **1000+ Pokemon**: All Pokemon from Generation 1 (Kanto) through Generation 9 (Paldea)
-- **All 18 Types**: Complete type system including newer types like Dark, Steel, and Fairy
-- **Authentic Stats**: Real Pokemon base stats, movesets, and type combinations
-- **Legendary Pokemon**: Catch and battle with legendary Pokemon from all generations
+## Requirements
 
-### Advanced Battle System
+- JDK 17+
+- Either:
+	- Gradle (local install), or
+	- Kotlin CLI tools
 
-- **Real Pokemon Formulas**: Authentic damage calculation using official Pokemon formulas
-- **Complete Type Chart**: 18x18 type effectiveness matrix with immunities and resistances
-- **Status Conditions**: Burn, Freeze, Paralyze, Poison, Sleep, and Confusion
-- **Stat Changes**: Attack, Defense, Speed, and other stat modifications
-- **STAB Bonus**: Same Type Attack Bonus for matching Pokemon and move types
-- **Critical Hits & Priority**: Advanced mechanics including move priority and critical hit ratios
+Quick install on macOS (Homebrew):
 
-### Pokemon Collection & Training
+```bash
+brew install openjdk@17
+brew install gradle
+brew install kotlin
+```
 
-- **80+ Moves**: Comprehensive move database with Physical, Special, and Status moves
-- **Move Effects**: Status conditions, stat changes, healing, and special effects
-- **PP System**: Authentic Power Point system for move usage limitations
-- **Level System**: Pokemon level up with stat calculation formulas
-- **Evolution Lines**: Complete starter evolution chains and classic Pokemon families
+## Build and Run
 
-### Gacha & Collection System
+Option A — Gradle (recommended):
 
-- **Three Pack Types**: Basic (50 coins), Premium (150 coins), Ultra (300 coins)
-- **Rare Pokemon**: Higher-tier packs offer better Pokemon with increased stats
-- **Shiny Pokemon**: Ultra-rare variants with special visual indicators
-- **Random Encounters**: 10% chance to recruit rare Pokemon after battle victories
+```bash
+# From the project root
+gradle run     # or: ./gradlew run if wrapper scripts are present
+```
 
-### Character Specialization
+Run tests:
 
-- **Ash**: Fire-type specialist with Charizard (High attack, fire moves)
-- **Brock**: Rock-type specialist with Onix (High defense, earthquake attacks)
-- **Misty**: Water-type specialist with Starmie (Balanced stats, psychic abilities)
+```bash
+gradle test    # or: ./gradlew test if wrapper scripts are present
+```
 
-## 🎯 Addictive Game Design
+Option B — Kotlin CLI:
 
-The game incorporates proven mechanics from successful games:
+```bash
+# From the project root
+kotlinc *.kt -include-runtime -d battle.jar
+java -jar battle.jar
+```
 
-1. **Collection Addiction** (Pokemon GO): "Gotta catch 'em all" mentality
-2. **Gacha Excitement** (Mobile RPGs): Random pack opening with rare rewards
-3. **Progressive Challenges** (Traditional RPGs): Always a harder stage to conquer
-4. **Strategic Depth** (Pokemon series): Type matchups require tactical thinking
-5. **Reward Loops** (Modern games): Coins → Packs → Better Pokemon → Easier battles → More coins
+## How to Play
 
-## 🚀 Quick Start
+1. Launch the game and pick a starter.
+2. Use the main menu to:
+   - Battle: fight opponents and earn coins/EXP
+   - Collection: view, heal, and set your active Pokemon
+   - Shop: open packs or use the Move Tutor
+   - Status: check player and active Pokemon details
+3. In battle, select a move, view move details, or use a potion.
 
-1. Install Kotlin (see SETUP.md for details)
-2. Run: `kotlin Main.kt`
-3. Choose your starter character
-4. Battle, collect, and level up!
+## Project Structure
 
-## 🎮 Game Loop
+- `Main.kt` — Entry point, menus, game loop, shop, and collection UI
+- `BattleSystem.kt` — Type chart, accuracy/evasion, status, damage, and end-of-turn effects
+- `PokemonDatabase.kt` — Species data and `Pokemon`/stats/stat stages/status definitions
+- `MoveDatabase.kt` — Move definitions, categories, and effects
+- `MoveTutorDatabase.kt` — Additional tutor moves and constraints
+- `Constants.kt` — Central game-balance values (costs, odds)
+- `build.gradle.kts`, `settings.gradle.kts` — Build configuration
+- `test/` — Minimal unit tests (type chart, damage calc, battle flow)
+- `SETUP.md` — Environment setup notes
 
-1. **Battle Arena**: Fight progressively harder enemies
-2. **Earn Rewards**: Gain EXP, coins, and sometimes rare Pokemon
-3. **Level Up**: Increase stats and unlock harder content
-4. **Collect Pokemon**: Use gacha packs to expand your team
-5. **Strategic Building**: Switch active Pokemon based on type advantages
-6. **Repeat & Progress**: Chase higher stages and rarer Pokemon
+## Notes
 
-The game is designed to be both immediately engaging and have long-term progression goals that keep players coming back.
+- Data is intentionally simplified in places for a compact console experience.
+- The shop packs are optional; rarer pulls are more likely in higher tiers.
+- Turn order resolution follows: action priority → effective speed → tiebreaker.
+
+## Disclaimer
+
+This is a fan-made project for educational purposes and is not affiliated with or endorsed by Nintendo, Game Freak, or The Pokemon Company. “Pokemon” and related names are trademarks of their respective owners.

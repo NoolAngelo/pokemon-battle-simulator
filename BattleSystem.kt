@@ -100,133 +100,118 @@ object TypeEffectiveness {
 }
 
 // Enhanced Battle System with comprehensive mechanics
-class BattleSystem {
-    
+class BattleSystem(private val rng: Random = Random) {
+
     fun calculateDamage(attacker: Pokemon, defender: Pokemon, move: Move): Int {
         if (move.category == MoveCategory.STATUS) return 0
-        
-        // Base damage calculation using Pokemon damage formula
+
         val level = attacker.level
         val attackStat = if (move.category == MoveCategory.PHYSICAL) attacker.attack else attacker.specialAttack
         val defenseStat = if (move.category == MoveCategory.PHYSICAL) defender.defense else defender.specialDefense
         val power = move.power
-        
-        // Base damage formula: ((((2 * Level / 5 + 2) * Power * Attack / Defense) / 50) + 2)
-        var damage = (((2 * level / 5 + 2) * power * attackStat / defenseStat) / 50) + 2
-        
+
+        var damage = (((2 * level / 5 + 2) * power * attackStat / maxOf(1, defenseStat)) / 50) + 2
+
         // Apply type effectiveness
         val effectiveness = TypeEffectiveness.getEffectiveness(move.type, defender.primaryType, defender.secondaryType)
         damage = (damage * effectiveness).toInt()
-        
-        // STAB (Same Type Attack Bonus)
+
+        // STAB
         if (move.type == attacker.primaryType || move.type == attacker.secondaryType) {
             damage = (damage * 1.5).toInt()
         }
-        
-        // Critical hit check
+
+        // Crit
         val criticalChance = when (move.criticalHitRate) {
-            1 -> 6.25  // 1/16
-            2 -> 12.5  // 1/8
-            3 -> 25.0  // 1/4
-            4 -> 33.3  // 1/3
+            1 -> 6.25
+            2 -> 12.5
+            3 -> 25.0
+            4 -> 33.3
             else -> 6.25
         }
-        
-        val isCritical = Random.nextInt(1000) < (criticalChance * 10).toInt()
-        if (isCritical) {
-            damage = (damage * 1.5).toInt()
-        }
-        
-        // Apply burn condition (reduces physical attack damage)
+        val isCritical = rng.nextInt(1000) < (criticalChance * 10).toInt()
+        if (isCritical) damage = (damage * 1.5).toInt()
+
+        // Burn halves physical damage
         if (attacker.statusCondition == StatusCondition.BURN && move.category == MoveCategory.PHYSICAL) {
             damage = (damage * 0.5).toInt()
         }
-        
-        // Random factor (85-100%)
-        val randomFactor = Random.nextInt(85, 101) / 100.0
+
+        // Random factor 85-100%
+        val randomFactor = rng.nextInt(85, 101) / 100.0
         damage = (damage * randomFactor).toInt()
-        
-        // Minimum damage is 1
+
         return maxOf(1, damage)
     }
-    
+
     fun executeMove(attacker: Pokemon, defender: Pokemon, move: Move): BattleResult {
         val result = BattleResult()
-        
-        // Check if move has PP
+
         if (!move.usePp()) {
             result.message = "${attacker.name} tried to use ${move.name}, but it failed! No PP left!"
             result.success = false
             return result
         }
-        
-        // Check if attacker can act (status conditions)
+
         if (!canPokemonAct(attacker)) {
             result.message = getStatusMessage(attacker)
             result.success = false
             return result
         }
-        
-        // Accuracy check (including stat modifiers)
+
+        // Accuracy check
+        val guaranteedHit = move.accuracy >= 999
         val accuracy = calculateAccuracy(move.accuracy, attacker.statChanges.accuracy, defender.statChanges.evasion)
-        if (Random.nextInt(100) >= accuracy) {
+        if (!guaranteedHit && rng.nextInt(100) >= accuracy) {
             result.message = "${attacker.name}'s ${move.name} missed!"
             result.success = false
             return result
         }
-        
+
         result.message = "${attacker.name} used ${move.name}!"
         result.success = true
-        
+
         when (move.category) {
             MoveCategory.PHYSICAL, MoveCategory.SPECIAL -> {
                 val damage = calculateDamage(attacker, defender, move)
                 defender.takeDamage(damage)
-                
+
                 val effectiveness = TypeEffectiveness.getEffectiveness(move.type, defender.primaryType, defender.secondaryType)
                 val effectivenessText = TypeEffectiveness.getEffectivenessText(effectiveness)
-                
+
                 result.damage = damage
                 result.message += "\nIt dealt $damage damage!"
-                if (effectivenessText.isNotEmpty()) {
-                    result.message += "\n$effectivenessText"
-                }
-                
-                // Apply move effects
+                if (effectivenessText.isNotEmpty()) result.message += "\n$effectivenessText"
+
                 move.effect?.let { effect ->
-                    if (Random.nextInt(100) < move.effectChance) {
+                    if (rng.nextInt(100) < move.effectChance) {
                         applyMoveEffect(attacker, defender, effect, result)
                     }
                 }
-                
+
                 if (defender.isFainted()) {
                     result.message += "\n${defender.name} fainted!"
                     result.targetFainted = true
                 }
             }
-            
             MoveCategory.STATUS -> {
                 move.effect?.let { effect ->
                     applyMoveEffect(attacker, defender, effect, result)
                 }
             }
         }
-        
+
         return result
     }
-    
+
     private fun canPokemonAct(pokemon: Pokemon): Boolean {
         return when (pokemon.statusCondition) {
-            StatusCondition.FREEZE -> Random.nextInt(100) < 20 // 20% chance to thaw
-            StatusCondition.SLEEP -> {
-                // Simplified sleep mechanics - wake up after 1-3 turns
-                Random.nextInt(100) < 33
-            }
-            StatusCondition.PARALYZE -> Random.nextInt(100) < 75 // 25% chance to be fully paralyzed
+            StatusCondition.FREEZE -> rng.nextInt(100) < 20
+            StatusCondition.SLEEP -> rng.nextInt(100) < 33
+            StatusCondition.PARALYZE -> rng.nextInt(100) < 75
             StatusCondition.CONFUSION -> {
-                if (Random.nextInt(100) < 50) { // 50% chance to hit self in confusion
-                    // Self-inflicted damage
-                    val damage = pokemon.attack / 4
+                if (rng.nextInt(100) < 50) {
+                    val damage = maxOf(1, pokemon.attack / 4)
                     pokemon.takeDamage(damage)
                     false
                 } else true
@@ -234,70 +219,56 @@ class BattleSystem {
             else -> true
         }
     }
-    
+
     private fun getStatusMessage(pokemon: Pokemon): String {
         return when (pokemon.statusCondition) {
             StatusCondition.FREEZE -> "${pokemon.name} is frozen solid and can't move!"
             StatusCondition.SLEEP -> "${pokemon.name} is fast asleep!"
             StatusCondition.PARALYZE -> "${pokemon.name} is paralyzed and can't move!"
-            StatusCondition.CONFUSION -> "${pokemon.name} hurt itself in its confusion!"
+            StatusCondition.CONFUSION -> "${pokemon.name} is confused! It hurt itself!"
             else -> "${pokemon.name} is unable to move!"
         }
     }
-    
+
     private fun calculateAccuracy(baseAccuracy: Int, attackerAccuracy: Int, defenderEvasion: Int): Int {
         val accuracyMultiplier = when (attackerAccuracy) {
             -6 -> 0.33; -5 -> 0.375; -4 -> 0.43; -3 -> 0.5; -2 -> 0.6; -1 -> 0.75
             0 -> 1.0; 1 -> 1.33; 2 -> 1.66; 3 -> 2.0; 4 -> 2.33; 5 -> 2.66; 6 -> 3.0
             else -> 1.0
         }
-        
         val evasionMultiplier = when (defenderEvasion) {
             -6 -> 3.0; -5 -> 2.66; -4 -> 2.33; -3 -> 2.0; -2 -> 1.66; -1 -> 1.33
             0 -> 1.0; 1 -> 0.75; 2 -> 0.6; 3 -> 0.5; 4 -> 0.43; 5 -> 0.375; 6 -> 0.33
             else -> 1.0
         }
-        
-        return (baseAccuracy * accuracyMultiplier / evasionMultiplier).toInt()
+        return (baseAccuracy * accuracyMultiplier / evasionMultiplier).toInt().coerceIn(0, 100)
     }
-    
+
     private fun applyMoveEffect(attacker: Pokemon, defender: Pokemon, effect: MoveEffect, result: BattleResult) {
         when (effect) {
-            MoveEffect.BURN -> {
-                if (defender.statusCondition == null && defender.primaryType != "fire") {
-                    defender.statusCondition = StatusCondition.BURN
-                    result.message += "\n${defender.name} was burned!"
-                }
+            MoveEffect.BURN -> if (defender.statusCondition == null && defender.primaryType != "fire") {
+                defender.statusCondition = StatusCondition.BURN
+                result.message += "\n${defender.name} was burned!"
             }
-            MoveEffect.FREEZE -> {
-                if (defender.statusCondition == null && defender.primaryType != "ice") {
-                    defender.statusCondition = StatusCondition.FREEZE
-                    result.message += "\n${defender.name} was frozen!"
-                }
+            MoveEffect.FREEZE -> if (defender.statusCondition == null && defender.primaryType != "ice") {
+                defender.statusCondition = StatusCondition.FREEZE
+                result.message += "\n${defender.name} was frozen!"
             }
-            MoveEffect.PARALYZE -> {
-                if (defender.statusCondition == null && defender.primaryType != "electric") {
-                    defender.statusCondition = StatusCondition.PARALYZE
-                    result.message += "\n${defender.name} was paralyzed!"
-                }
+            MoveEffect.PARALYZE -> if (defender.statusCondition == null && defender.primaryType != "electric") {
+                defender.statusCondition = StatusCondition.PARALYZE
+                result.message += "\n${defender.name} was paralyzed!"
             }
-            MoveEffect.POISON -> {
-                if (defender.statusCondition == null && defender.primaryType != "poison" && defender.primaryType != "steel") {
-                    defender.statusCondition = StatusCondition.POISON
-                    result.message += "\n${defender.name} was poisoned!"
-                }
+            MoveEffect.POISON -> if (defender.statusCondition == null && defender.primaryType != "poison" && defender.primaryType != "steel") {
+                defender.statusCondition = StatusCondition.POISON
+                result.message += "\n${defender.name} was poisoned!"
             }
-            MoveEffect.SLEEP -> {
-                if (defender.statusCondition == null) {
-                    defender.statusCondition = StatusCondition.SLEEP
-                    result.message += "\n${defender.name} fell asleep!"
-                }
+            MoveEffect.SLEEP -> if (defender.statusCondition == null) {
+                defender.statusCondition = StatusCondition.SLEEP
+                result.message += "\n${defender.name} fell asleep!"
             }
-            MoveEffect.CONFUSION -> {
-                if (defender.statusCondition != StatusCondition.CONFUSION) {
-                    defender.statusCondition = StatusCondition.CONFUSION
-                    result.message += "\n${defender.name} became confused!"
-                }
+            MoveEffect.CONFUSION -> if (defender.statusCondition != StatusCondition.CONFUSION) {
+                defender.statusCondition = StatusCondition.CONFUSION
+                result.message += "\n${defender.name} became confused!"
             }
             MoveEffect.HEAL -> {
                 val healAmount = attacker.maxHp / 2
@@ -310,11 +281,9 @@ class BattleSystem {
                 result.message += "\n${attacker.name} drained ${drainAmount} HP!"
             }
             MoveEffect.FLINCH -> {
-                // Flinch would be handled in turn order, simplified here
                 result.message += "\n${defender.name} flinched!"
             }
             else -> {
-                // Handle stat changes
                 val statChanged = when (effect) {
                     MoveEffect.ATTACK_UP, MoveEffect.ATTACK_DOWN -> {
                         val target = if (effect.name.contains("UP")) attacker else defender
@@ -348,7 +317,6 @@ class BattleSystem {
                     }
                     else -> null
                 }
-                
                 statChanged?.let { stat ->
                     val direction = if (effect.name.contains("UP")) "rose" else "fell"
                     val target = if (effect.name.contains("UP")) attacker else defender
@@ -357,30 +325,27 @@ class BattleSystem {
             }
         }
     }
-    
+
     fun applyEndOfTurnEffects(pokemon: Pokemon): String {
         val messages = mutableListOf<String>()
-        
         when (pokemon.statusCondition) {
             StatusCondition.BURN -> {
-                val damage = pokemon.maxHp / 16
+                val damage = maxOf(1, pokemon.maxHp / 16)
                 pokemon.takeDamage(damage)
                 messages.add("${pokemon.name} is hurt by its burn! (${damage} damage)")
             }
             StatusCondition.POISON -> {
-                val damage = pokemon.maxHp / 8
+                val damage = maxOf(1, pokemon.maxHp / 8)
                 pokemon.takeDamage(damage)
                 messages.add("${pokemon.name} is hurt by poison! (${damage} damage)")
             }
             StatusCondition.BADLY_POISON -> {
-                // Badly poisoned damage increases each turn (simplified)
-                val damage = pokemon.maxHp / 6
+                val damage = maxOf(1, pokemon.maxHp / 6)
                 pokemon.takeDamage(damage)
                 messages.add("${pokemon.name} is hurt by poison! (${damage} damage)")
             }
             else -> {}
         }
-        
         return messages.joinToString("\n")
     }
 }

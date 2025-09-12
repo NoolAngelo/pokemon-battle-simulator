@@ -549,14 +549,13 @@ data class TutorMove(
             category = category,
             power = power,
             accuracy = accuracy,
-            maxPp = pp,
-            currentPp = pp,
+            pp = pp,
+            description = description,
             effect = effect,
             effectChance = effectChance,
             priority = priority,
             criticalHitRate = criticalHitRate,
-            contact = contact,
-            description = description
+            makesContact = contact
         )
     }
     
