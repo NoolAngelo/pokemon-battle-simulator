@@ -27,32 +27,32 @@ kotlin Main.kt
 
 ## Game Features
 
-### 🎮 Enhanced Gameplay
+### Enhanced Gameplay
 
 - **Character Selection**: Choose from Ash (Fire), Brock (Rock), or Misty (Water)
 - **Type System**: Pokemon types with effectiveness multipliers
 - **Turn-based Combat**: Strategic battle system with accuracy and critical hits
 - **Progressive Difficulty**: Enemies scale with your level
 
-### 🏆 RPG Elements
+### RPG Elements
 
 - **Leveling System**: Gain EXP and level up to unlock stronger content
 - **Pokemon Collection**: Collect and manage multiple Pokemon
 - **Active Pokemon System**: Switch between your collected Pokemon
 
-### 💰 Economy & Rewards
+### Economy & Rewards
 
 - **Coin System**: Earn coins from battles
 - **Potion System**: Use coins to heal during battles
 - **Stage Progression**: Advance through increasingly difficult stages
 
-### 🎰 Gacha Collection System
+### Gacha Collection System
 
 - **Basic Pack** (50 coins): Common Pokemon
 - **Premium Pack** (150 coins): 30% chance for rare Pokemon
 - **Ultra Pack** (300 coins): 70% chance for rare + 20% shiny chance
 
-### ✨ Special Features
+### Special Features
 
 - **Shiny Pokemon**: Rare variants with visual indicators
 - **Critical Hits**: Chance-based damage multipliers
@@ -60,7 +60,7 @@ kotlin Main.kt
 - **Random Encounters**: 10% chance for rare Pokemon after victories
 - **Status Tracking**: Comprehensive player progress display
 
-### 🎯 Addictive Elements Inspired by Popular Games
+### Addictive Elements Inspired by Popular Games
 
 1. **Collection Mechanics** (Pokemon GO style): Gotta catch 'em all!
 2. **Gacha System** (Mobile games): Random rewards create excitement
