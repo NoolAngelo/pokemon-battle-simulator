@@ -1,96 +1,42 @@
-# Pokemon Battle Simulator
+# Pokémon Battle Simulator
 
-A console-based, turn-based battle simulator written in Kotlin. It implements Pokemon-inspired battle mechanics (types, status, stat stages, STAB, critical hits), a collection/progression loop, and a shop with pack openings and a move tutor.
+A turn-based Pokémon battle and collection game written in Python. It uses a local snapshot of PokeAPI data, so battles run offline and need no third-party packages.
 
-## Features
+## Run in VS Code
 
-- Battle mechanics
-	- 18-type effectiveness chart with resistances, immunities, and STAB
-	- Damage calculation with level, attack/defense, critical hits, and randomness
-	- Status conditions: Burn, Freeze, Paralyze, Poison, Badly Poisoned, Sleep, Confusion
-	- Stat stage changes: Attack, Defense, Sp. Atk, Sp. Def, Speed, Accuracy, Evasion
-	- End-of-turn effects for burn and poison
-	- Turn order: action priority (move.priority or item) → effective speed → tiebreaker
-- Pokemon data
-	- Many species across Generations 1–9 (curated subset), including several legendaries
-	- Base stats and types per species; level-based stat calculation
-	- Shiny variants
-- Moves and PP
-	- 80+ moves covering Physical, Special, and Status categories
-	- Effects such as burn, freeze, paralysis, confusion, flinch, heals, drains, and stat changes
-- Progression and collection
-	- Coins from battles, player level, and stage progression
-	- Shop with three pack tiers (Basic, Premium, Ultra)
-	- Move Tutor (teach additional moves; costs coins)
-- Starters
-	- Choose between fire-, rock-, or water-oriented starters
+1. Install Python 3.10+ and the Microsoft Python extension.
+2. Open this folder in VS Code and select a Python interpreter.
+3. Run `main.py` in the integrated terminal, or press **F5** to launch the configured debugger.
 
-## Requirements
-
-- JDK 17+
-- Either:
-	- Gradle (local install), or
-	- Kotlin CLI tools
-
-Quick install on macOS (Homebrew):
+From a terminal:
 
 ```bash
-brew install openjdk@17
-brew install gradle
-brew install kotlin
+python3 main.py
 ```
 
-## Build and Run
-
-Option A — Gradle (recommended):
+Run the tests:
 
 ```bash
-# From the project root
-gradle run     # or: ./gradlew run if wrapper scripts are present
+python3 -m unittest discover -s tests -v
 ```
 
-Run tests:
+## PokeAPI data
+
+The checked-in `data/` snapshot contains all 1,025 default Pokémon, their stats, types, abilities, sprites and learnsets; details for 799 moves; and the 18-type damage chart. Data was downloaded from [PokeAPI](https://pokeapi.co/).
+
+Refresh it when needed:
 
 ```bash
-gradle test    # or: ./gradlew test if wrapper scripts are present
+python3 download_pokeapi.py
 ```
 
-Option B — Kotlin CLI:
+Refreshing requires an internet connection. Running the game does not.
 
-```bash
-# From the project root
-kotlinc *.kt -include-runtime -d battle.jar
-java -jar battle.jar
-```
+## Gameplay
 
-## How to Play
+- Choose Charizard, Onix, or Starmie as a starter.
+- Battle opponents, earn experience and coins, and progress through stages.
+- Collect Pokémon, heal your team, buy packs, and teach moves with the tutor.
+- Use type matchups, status effects, move PP, abilities, and shiny variants.
 
-1. Launch the game and pick a starter.
-2. Use the main menu to:
-   - Battle: fight opponents and earn coins/EXP
-   - Collection: view, heal, and set your active Pokemon
-   - Shop: open packs or use the Move Tutor
-   - Status: check player and active Pokemon details
-3. In battle, select a move, view move details, or use a potion.
-
-## Project Structure
-
-- `Main.kt` — Entry point, menus, game loop, shop, and collection UI
-- `BattleSystem.kt` — Type chart, accuracy/evasion, status, damage, and end-of-turn effects
-- `PokemonDatabase.kt` — Species data and `Pokemon`/stats/stat stages/status definitions
-- `MoveDatabase.kt` — Move definitions, categories, and effects
-- `MoveTutorDatabase.kt` — Additional tutor moves and constraints
-- `Constants.kt` — Central game-balance values (costs, odds)
-- `build.gradle.kts`, `settings.gradle.kts` — Build configuration
-- `test/` — Minimal unit tests (type chart, damage calc, battle flow)
-- `SETUP.md` — Environment setup notes
-
-## Notes
-
-- Data is intentionally simplified in places for a compact console experience.
-- The shop packs are optional; rarer pulls are more likely in higher tiers.
-- Turn order resolution follows: action priority → effective speed → tiebreaker.
-
-## Disclaimer
-
-This is a fan-made project for educational purposes and is not affiliated with or endorsed by Nintendo, Game Freak, or The Pokemon Company. “Pokemon” and related names are trademarks of their respective owners.
+Abilities and artwork are shown as PokeAPI data; ability effects and artwork rendering are not part of this console simulator.
