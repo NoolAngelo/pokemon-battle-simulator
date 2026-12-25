@@ -44,3 +44,7 @@ Refreshing requires an internet connection. Running the game does not.
 - Use type matchups, status effects, move PP, abilities, and shiny variants.
 
 Abilities and artwork are shown as PokeAPI data; ability effects and artwork rendering are not part of this console simulator.
+
+## License
+
+MIT
