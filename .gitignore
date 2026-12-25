@@ -1,3 +1,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+.gradle/
+.DS_Store
+save.json
+*.part

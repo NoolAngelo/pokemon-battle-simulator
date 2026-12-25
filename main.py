@@ -106,10 +106,6 @@ class Pokemon:
     def base_stats(self):
         return self.species["stats"]
 
-    @property
-    def total_stats(self):
-        return sum(self.base_stats.values())
-
     def stat(self, name):
         base = self.base_stats[name]
         if name == "hp":
@@ -138,12 +134,6 @@ class Pokemon:
         self.stages = {name: 0 for name in self.stages}
         for move in self.moves:
             move.current_pp = move.max_pp
-
-    def learn(self, move):
-        if len(self.moves) >= 4:
-            return False
-        self.moves.append(move)
-        return True
 
 
 class Pokedex:
@@ -235,6 +225,10 @@ class BattleSystem:
 
         message = f"{attacker.name} used {move.name.replace('-', ' ').title()}!"
         damage = self.calculate_damage(attacker, defender, move)
+        if damage and move.data.get("max_hits"):
+            hits = self.rng.randint(move.data.get("min_hits") or 1, move.data["max_hits"])
+            damage *= hits
+            message += f"\nHit {hits} times!"
         if damage:
             defender.damage(damage)
             message += f"\nIt dealt {damage} damage!"
@@ -251,13 +245,17 @@ class BattleSystem:
         return message
 
     def _can_act(self, pokemon):
-        if pokemon.status == "paralysis" and self.rng.random() < 0.25:
+        if pokemon.status == "paralysis":
+            return self.rng.random() >= 0.25
+        cure = {"sleep": 0.33, "freeze": 0.2, "confusion": 0.33}.get(pokemon.status)
+        if cure is None:
+            return True
+        if self.rng.random() < cure:
+            pokemon.status = None
+            return True
+        if pokemon.status != "confusion":
             return False
-        if pokemon.status == "sleep" and self.rng.random() >= 0.33:
-            return False
-        if pokemon.status == "freeze" and self.rng.random() >= 0.2:
-            return False
-        if pokemon.status == "confusion" and self.rng.random() < 0.5:
+        if self.rng.random() < 0.5:
             pokemon.damage(max(1, pokemon.stat("attack") // 4))
             return False
         return True
@@ -482,7 +480,7 @@ class Game:
         if not available:
             move = self.dex.create_move("struggle")
         elif self.rng.randrange(100) < 70:
-            move = max(available, key=lambda item: item.power)
+            move = max(available, key=lambda item: item.power * self.dex.effectiveness(item.type, player))
         else:
             move = self.rng.choice(available)
         return enemy, player, move.data["priority"], move
@@ -612,7 +610,7 @@ class Game:
                 return
             pokemon.moves[replace - 1] = move
         else:
-            pokemon.learn(move)
+            pokemon.moves.append(move)
         self.trainer.coins -= MOVE_TUTOR_COST
         print(f"{pokemon.name} learned {move.name}!")
 

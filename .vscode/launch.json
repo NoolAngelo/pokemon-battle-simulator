@@ -2,10 +2,10 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Pokémon Battle Simulator",
+      "name": "Pokémon Adventure",
       "type": "debugpy",
       "request": "launch",
-      "program": "${workspaceFolder}/main.py",
+      "program": "${workspaceFolder}/game.py",
       "console": "integratedTerminal"
     }
   ]

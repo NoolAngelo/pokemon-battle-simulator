@@ -1,18 +1,22 @@
 # Pokémon Battle Simulator
 
-A turn-based Pokémon battle and collection game written in Python. It uses a local snapshot of PokeAPI data, so battles run offline and need no third-party packages.
+A Pokémon battle and collection game written in Python. It includes a Tkinter adventure window and a console version. Both use a local PokeAPI snapshot and need no third-party packages.
 
-## Run in VS Code
+## Run the graphical game
 
-1. Install Python 3.10+ and the Microsoft Python extension.
-2. Open this folder in VS Code and select a Python interpreter.
-3. Run `main.py` in the integrated terminal, or press **F5** to launch the configured debugger.
+Install Python 3.10+ with Tkinter support, open this folder in VS Code, and press **F5**. From a terminal:
 
-From a terminal:
+```bash
+python3 game.py
+```
+
+To play the console version instead:
 
 ```bash
 python3 main.py
 ```
+
+Sprites are optional; without them, the window uses colored placeholders. Download them with `python3 download_sprites.py`.
 
 Run the tests:
 

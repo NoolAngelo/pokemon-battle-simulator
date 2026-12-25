@@ -13,6 +13,11 @@ from urllib.request import Request, urlopen
 API = "https://pokeapi.co/api/v2"
 DATA_DIR = Path(__file__).parent / "data"
 WORKERS = 8
+MIRROR = "https://raw.githubusercontent.com/PokeAPI/api-data/master/data/api/v2"
+MOVE_FIELDS = {
+    "id", "name", "type", "damage_class", "power", "accuracy", "pp",
+    "priority", "target", "stat_changes",
+}
 TYPE_NAMES = (
     "normal", "fighting", "flying", "poison", "ground", "rock", "bug",
     "ghost", "steel", "fire", "water", "grass", "electric", "psychic",
@@ -106,7 +111,7 @@ def pokemon_record(raw):
 
 def move_record(raw):
     english = next(
-        (entry for entry in raw["effect_entries"] if entry["language"]["name"] == "en"),
+        (entry for entry in raw.get("effect_entries") or [] if entry["language"]["name"] == "en"),
         {},
     )
     meta = raw.get("meta") or {}
@@ -128,7 +133,7 @@ def move_record(raw):
         "accuracy": raw["accuracy"],
         "pp": raw["pp"],
         "priority": raw["priority"],
-        "effect_chance": raw["effect_chance"],
+        "effect_chance": raw.get("effect_chance"),
         "effect": english.get("short_effect", ""),
         "target": raw["target"]["name"],
         "ailment": ailment,
@@ -188,6 +193,11 @@ def main():
         for move in raw["moves"]
     } | {f"{API}/move/165"})
     raw_moves = fetch_many(move_urls, "Moves")
+    for url, raw in raw_moves.items():
+        if not MOVE_FIELDS <= set(raw):
+            print(f"Incomplete reply from {url} (got {sorted(raw)[:8]}); using the GitHub mirror.")
+            move_id = url.rstrip("/").rsplit("/", 1)[-1]
+            raw_moves[url] = fetch_json(f"{MIRROR}/move/{move_id}/index.json")
     moves = sorted((move_record(raw) for raw in raw_moves.values()), key=lambda item: item["id"])
     raw_types = fetch_many([f"{API}/type/{name}" for name in TYPE_NAMES], "Types")
     type_chart = dict(type_chart_record(raw) for raw in raw_types.values())
